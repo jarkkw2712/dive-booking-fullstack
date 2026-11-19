@@ -937,6 +937,8 @@ function bookingSavedPaymentMethod(booking,kind){
 }
 function bookingLegacyPrimaryAmount(booking,method){const due=bookingPaymentMoney(Math.max(bookingProgramTotal(booking)-Number(booking.depositAmount||0)-Number(booking.creditAmount||0),0)),remaining=booking.paymentBreakdown?.remaining||{},hasAllocation=Object.values(remaining).some(amount=>Number(amount)>0);return bookingPaymentMoney(Math.min(due,hasAllocation?Math.max(Number(remaining[method]||0),0):due))}
 let bookingPaymentLegacyMode=false,bookingPaymentLegacySnapshot=null,bookingPaymentUnsupportedSplit=false,bookingPaymentPreservedLegacy=false;
+let bookingPaymentScopeEdited=false,bookingPaymentScopeAtLoad='';
+if(typeof document!=='undefined')for(const id of ['paymentMethod','primaryPaymentAmount','secondaryPaymentMethod','secondaryPaymentAmount'])document.getElementById(id)?.addEventListener?.(id.includes('Amount')?'input':'change',()=>{bookingPaymentScopeEdited=true});
 const refreshSummaryBeforePaymentSplit=refreshSummary;
 refreshSummary=function(){
   refreshSummaryBeforePaymentSplit();
@@ -951,6 +953,7 @@ const startNewBookingBeforePaymentSplit=startNewBooking;
 startNewBooking=function(){
   startNewBookingBeforePaymentSplit();
   bookingPaymentLegacyMode=false;bookingPaymentLegacySnapshot=null;bookingPaymentUnsupportedSplit=false;bookingPaymentPreservedLegacy=false;
+  bookingPaymentScopeEdited=false;bookingPaymentScopeAtLoad='';
   document.getElementById("primaryPaymentAmount").value="0";
   document.getElementById("secondaryPaymentAmount").value="0";
   document.getElementById("secondaryPaymentMethod").value="";
@@ -965,12 +968,13 @@ loadBookingToForm=function(booking){
     if(name)setSelectValueWithHistory(id,name);
   }
   const breakdown=booking.paymentBreakdown||{},saved=Object.entries(breakdown.remaining||{}).filter(([,amount])=>Number(amount)>0),isSplit=breakdown.version===2;
+  bookingPaymentScopeAtLoad=breakdown.allocationScope||'';bookingPaymentScopeEdited=false;
   bookingPaymentLegacyMode=!isSplit;
   bookingPaymentPreservedLegacy=false;
   bookingPaymentLegacySnapshot=bookingPaymentLegacyMode?{paymentMethod:booking.paymentMethod,depositAmount:Number(booking.depositAmount||0),depositPaymentMethod:bookingSavedPaymentMethod(booking,"deposit"),creditAmount:Number(booking.creditAmount||0),creditPaymentMethod:bookingSavedPaymentMethod(booking,"credit"),totalAmount:Number(booking.totalAmount||0),programTotal:bookingProgramTotal(booking),paymentBreakdown:structuredClone(breakdown)}:null;
   bookingPaymentUnsupportedSplit=isSplit&&saved.length>2;
   const legacyNotice=document.getElementById("legacyPaymentNotice");
-  if(legacyNotice){legacyNotice.textContent=bookingPaymentUnsupportedSplit?"Booking นี้มีข้อมูลหลายช่องทาง กรุณาติดต่อผู้ดูแลก่อนแก้ไข เพื่อไม่ให้ข้อมูลเดิมสูญหาย":"Booking เดิมยังไม่มีข้อมูลช่องทางสำรอง หากไม่ได้กรอกใหม่ ระบบจะคงข้อมูลเดิมไว้";legacyNotice.classList.toggle("hidden",!bookingPaymentLegacyMode&&!bookingPaymentUnsupportedSplit)}
+  if(legacyNotice){const oldScope=bookingPaymentScopeAtLoad!=='program_and_accommodation';legacyNotice.textContent=bookingPaymentUnsupportedSplit?"Booking นี้มีข้อมูลหลายช่องทาง กรุณาติดต่อผู้ดูแลก่อนแก้ไข เพื่อไม่ให้ข้อมูลเดิมสูญหาย":oldScope?"Booking เดิมใช้กติกาแบ่งช่องทางเฉพาะค่าทัวร์ เมื่อแก้ช่องทางหลักหรือสำรองแล้วบันทึก จะใช้กติกาค่าทัวร์รวมที่พักที่เราจองให้":"";legacyNotice.classList.toggle("hidden",!oldScope&&!bookingPaymentUnsupportedSplit)}
   const primaryMethod=isSplit?(breakdown.primary?.method||booking.paymentMethod||saved[0]?.[0]||""):(booking.paymentMethod||saved[0]?.[0]||"");
   const primaryAmount=isSplit?Number(breakdown.primary?.amount??breakdown.remaining?.[primaryMethod]??0):bookingLegacyPrimaryAmount(booking,primaryMethod);
   if(bookingPaymentLegacySnapshot)bookingPaymentLegacySnapshot.primaryAmount=bookingPaymentMoney(primaryAmount);
@@ -990,11 +994,12 @@ buildBooking=function(){
   bookingPaymentPreservedLegacy=false;
   const primary={method:booking.paymentMethod||"",amount:bookingPaymentMoney(bookingPaymentAmount("primaryPaymentAmount"))};
   const secondary={method:val("secondaryPaymentMethod"),amount:bookingPaymentMoney(bookingPaymentAmount("secondaryPaymentAmount"))};
-  if(bookingPaymentLegacyMode&&!secondary.amount){
+  if(bookingPaymentLegacyMode&&!secondary.amount&&!bookingPaymentScopeEdited){
     const old=bookingPaymentLegacySnapshot;
     if(old&&primary.amount===old.primaryAmount&&Number(booking.totalAmount||0)===old.totalAmount&&bookingProgramTotal(booking)===old.programTotal&&Number(booking.depositAmount||0)===old.depositAmount&&Number(booking.creditAmount||0)===old.creditAmount&&booking.paymentMethod===old.paymentMethod&&booking.depositPaymentMethod===old.depositPaymentMethod&&booking.creditPaymentMethod===old.creditPaymentMethod){booking.paymentBreakdown=structuredClone(old.paymentBreakdown);bookingPaymentPreservedLegacy=true;paymentBreakdown=structuredClone(booking.paymentBreakdown);return booking}
   }
   booking.paymentBreakdown={...booking.paymentBreakdown,version:2,primary,secondary};
+  if(bookingPaymentScopeAtLoad==='program_and_accommodation'||!editingCode||bookingPaymentScopeEdited)booking.paymentBreakdown.allocationScope='program_and_accommodation';
   paymentBreakdown=structuredClone(booking.paymentBreakdown);
   return booking;
 };
@@ -1011,7 +1016,8 @@ validateBooking=function(booking){
   if(primary.amount&&!primary.method)return"กรุณาเลือกช่องทางชำระเงินหลัก";
   if(secondary.amount&&!secondary.method)return"กรุณาเลือกช่องทางชำระเงินสำรอง";
   if(primary.amount&&secondary.amount&&primary.method===secondary.method)return"ช่องทางหลักและสำรองซ้ำกัน กรุณารวมยอดไว้ในช่องทางหลัก";
-  if(bookingPaymentMoney(primary.amount+secondary.amount)>bookingProgramTotal(booking)+.009)return"ยอดช่องทางหลักและสำรองรวมกันเกินยอดโปรแกรม";
+  const combined=booking.paymentBreakdown.allocationScope==='program_and_accommodation',limit=combined?Math.max(bookingProgramTotal(booking)+bookingAccommodationCharge(booking.accommodations)-Number(booking.depositAmount||0)-Number(booking.creditAmount||0),0):bookingProgramTotal(booking);
+  if(bookingPaymentMoney(primary.amount+secondary.amount)>limit+.009)return combined?`ยอดหลักและสำรองรวมกันเกินค่าทัวร์และที่พักหลังหักมัดจำ/ขายเชื่อ ${money(limit)} บาท`:"ยอดช่องทางหลักและสำรองรวมกันเกินยอดโปรแกรม";
   return"";
 };
 const validateBookingBeforeEquipmentPaymentConsistency=validateBooking;

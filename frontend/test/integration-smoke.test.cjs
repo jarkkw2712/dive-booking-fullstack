@@ -58,8 +58,8 @@ test("print center exports the requested Excel-compatible booking columns",()=>{
 test("frontend assets are cache-busted and expose a visible deployment version",()=>{
   const html=fs.readFileSync(path.join(root,"index.html"),"utf8");
   assert.match(html,/id="appVersion"/);
-  assert.match(html,/Version 2026\.11\.12-01/);
-  for(const asset of ["css/style.css","js/api.js","js/smartPaste.js","js/csvImport.js","js/bookingListFilters.js","js/app.js","js/bookingOriginal.js","js/islandAddonMaster.js","js/financial.js","js/travelStops.js","js/creditSettlements.js","js/otherServices.js","js/deploymentGuard.js"]){const version=["css/style.css","js/app.js","js/otherServices.js"].includes(asset)?"20261112-01":["js/financial.js","js/deploymentGuard.js"].includes(asset)?"20261108-01":asset==="js/api.js"?"20261107-05":asset==="js/creditSettlements.js"?"20261107-03":asset==="js/islandAddonMaster.js"?"20261030-03":asset==="js/travelStops.js"?"20261029-02":asset==="js/bookingOriginal.js"?"20261021-03":"20261019-01";assert.match(html,new RegExp(`${asset.replace(/[/.]/g,"\\$&")}\\?v=${version}`))}
+  assert.match(html,/Version 2026\.11\.19-01/);
+  for(const asset of ["css/style.css","js/api.js","js/smartPaste.js","js/csvImport.js","js/bookingListFilters.js","js/app.js","js/bookingOriginal.js","js/islandAddonMaster.js","js/financial.js","js/travelStops.js","js/creditSettlements.js","js/otherServices.js","js/deploymentGuard.js"]){const version=["js/app.js","js/deploymentGuard.js"].includes(asset)?"20261119-01":["css/style.css","js/otherServices.js"].includes(asset)?"20261112-01":asset==="js/financial.js"?"20261108-01":asset==="js/api.js"?"20261107-05":asset==="js/creditSettlements.js"?"20261107-03":asset==="js/islandAddonMaster.js"?"20261030-03":asset==="js/travelStops.js"?"20261029-02":asset==="js/bookingOriginal.js"?"20261021-03":"20261019-01";assert.match(html,new RegExp(`${asset.replace(/[/.]/g,"\\$&")}\\?v=${version}`))}
 });
 test("booking CSV protects text cells from spreadsheet formulas while preserving numeric values",()=>{
   const app=fs.readFileSync(path.join(root,"js","app.js"),"utf8"),source=app.slice(app.indexOf("function excelCell"),app.indexOf("function bookingExcelRow")),context={};
@@ -567,7 +567,7 @@ test("booking summary stores primary and secondary notes without changing legacy
   assert.doesNotMatch(html,/id="paymentOutstandingAmount"/);
   const helper=app.slice(app.indexOf("function bookingPaymentAmount"),app.indexOf("const refreshSummaryBeforePaymentSplit"));
   const wrapper=app.slice(app.indexOf("const buildBookingBeforePaymentSplit"),app.indexOf("const validateBookingBeforePaymentSplit"));
-  const values={paymentMethod:"โอนนฤมล",primaryPaymentAmount:"2000",secondaryPaymentMethod:"เงินสด",secondaryPaymentAmount:"2000"},original={deposit:{"โอนนฤมล":1000},credit:{},remaining:{"โอนนฤมล":4000}},context={val:id=>values[id]||"",structuredClone,booking:{paymentMethod:values.paymentMethod,depositAmount:1000,depositPaymentMethod:"โอนนฤมล",creditAmount:0,creditPaymentMethod:"",totalAmount:5000,passengers:[{program:{qty:1,price:5000}}],paymentBreakdown:original},result:null};
+  const values={paymentMethod:"โอนนฤมล",primaryPaymentAmount:"2000",secondaryPaymentMethod:"เงินสด",secondaryPaymentAmount:"2000"},original={deposit:{"โอนนฤมล":1000},credit:{},remaining:{"โอนนฤมล":4000}},context={document:{getElementById:()=>null},editingCode:'BK-TEST',val:id=>values[id]||"",structuredClone,booking:{paymentMethod:values.paymentMethod,depositAmount:1000,depositPaymentMethod:"โอนนฤมล",creditAmount:0,creditPaymentMethod:"",totalAmount:5000,passengers:[{program:{qty:1,price:5000}}],paymentBreakdown:original},result:null};
   vm.runInNewContext(`let paymentBreakdown={};function buildBooking(){return booking};${helper}${wrapper};result=buildBooking()`,context);
   assert.equal(context.result.paymentBreakdown.version,2);
   assert.equal(context.result.paymentBreakdown.deposit["โอนนฤมล"],1000);
@@ -577,7 +577,7 @@ test("booking summary stores primary and secondary notes without changing legacy
   assert.equal(context.result.paymentBreakdown.secondary.amount,2000);
   assert.equal("unpaid" in context.result.paymentBreakdown,false);
   const withCredit={...context.booking,creditAmount:500,creditPaymentMethod:"เงินสด",paymentBreakdown:{deposit:{"โอนนฤมล":1000},credit:{"เงินสด":500},remaining:{"โอนนฤมล":3500}}};
-  const creditContext={val:id=>values[id]||"",structuredClone,booking:withCredit,result:null};
+  const creditContext={document:{getElementById:()=>null},editingCode:'BK-TEST',val:id=>values[id]||"",structuredClone,booking:withCredit,result:null};
   vm.runInNewContext(`let paymentBreakdown={};function buildBooking(){return booking};${helper}${wrapper};result=buildBooking()`,creditContext);
   assert.equal(creditContext.result.depositPaymentMethod,"โอนนฤมล");assert.equal(creditContext.result.creditPaymentMethod,"เงินสด");
   assert.equal(creditContext.result.paymentBreakdown.deposit["โอนนฤมล"],1000);assert.equal(creditContext.result.paymentBreakdown.credit["เงินสด"],500);
@@ -612,7 +612,7 @@ test("booking summary stores primary and secondary notes without changing legacy
   const noBreakdownContext={booking:{...paidBooking,paymentBreakdown:{}},result:null};
   vm.runInNewContext(`${helper};result=bookingLegacyPrimaryAmount(booking,"โอนนฤมล")`,noBreakdownContext);
   assert.equal(noBreakdownContext.result,3000);
-  const legacyValues={...values,primaryPaymentAmount:"4000",secondaryPaymentAmount:"0",secondaryPaymentMethod:""},legacyBooking={...context.booking,paymentBreakdown:structuredClone(original)},legacyContext={val:id=>legacyValues[id]||"",structuredClone,booking:legacyBooking,result:null};
+  const legacyValues={...values,primaryPaymentAmount:"4000",secondaryPaymentAmount:"0",secondaryPaymentMethod:""},legacyBooking={...context.booking,paymentBreakdown:structuredClone(original)},legacyContext={editingCode:'BK-TEST',val:id=>legacyValues[id]||"",structuredClone,booking:legacyBooking,result:null};
   vm.runInNewContext(`let paymentBreakdown={};function buildBooking(){return booking};${helper}${wrapper};bookingPaymentLegacyMode=true;bookingPaymentLegacySnapshot={paymentMethod:booking.paymentMethod,depositAmount:1000,depositPaymentMethod:booking.depositPaymentMethod,creditAmount:0,creditPaymentMethod:"",totalAmount:5000,programTotal:5000,primaryAmount:4000,paymentBreakdown:structuredClone(booking.paymentBreakdown)};result=buildBooking()`,legacyContext);
   assert.equal(legacyContext.result.paymentBreakdown.version,undefined);
   assert.equal(legacyContext.result.paymentBreakdown.remaining["โอนนฤมล"],4000);
@@ -631,6 +631,19 @@ test("payment summary keeps legacy deposit and credit rows with their channels",
   vm.runInNewContext(`${wrapper};refreshSummary()`,context);
   assert.equal(lines[0].span.textContent,"มัดจำ (โอนนฤมล)");assert.equal(lines[1].span.textContent,"ขายเชื่อ (เงินสด)");
   assert.equal(lines[0].removed,false);assert.equal(lines[1].removed,false);assert.equal(lines[2].removed,true);
+});
+
+test("combined payment validation includes company accommodation and deducts deposit and credit",()=>{
+  const app=fs.readFileSync(path.join(root,"js","app.js"),"utf8"),validation=app.slice(app.indexOf("const validateBookingBeforePaymentSplit"),app.indexOf("const validateBookingBeforeEquipmentPaymentConsistency"));
+  const context={document:{getElementById:()=>({value:"0"})},bookingPaymentUnsupportedSplit:false,bookingProgramTotal:()=>4600,bookingAccommodationCharge:rows=>rows.filter(x=>x.accommodationBookedBy==='company').reduce((s,x)=>s+x.amount,0),bookingPaymentMoney:n=>Math.round(n*100)/100,money:n=>String(n),result:null};
+  const booking={accommodations:[{accommodationBookedBy:'company',amount:3900},{accommodationBookedBy:'customer',amount:9000}],depositAmount:1000,creditAmount:0,paymentBreakdown:{version:2,allocationScope:'program_and_accommodation',primary:{method:'cash',amount:3000},secondary:{method:'bank',amount:4500}}};
+  context.booking=booking;
+  vm.runInNewContext(`function validateBooking(){return ''};${validation};result=validateBooking(booking)`,context);
+  assert.equal(context.result,'');
+  booking.paymentBreakdown.secondary.amount=5500;
+  const overContext={...context,result:null};
+  vm.runInNewContext(`function validateBooking(){return ''};${validation};result=validateBooking(booking)`,overContext);
+  assert.match(overContext.result,/7500/);
 });
 test("refreshing Master Data does not erase an inactive historical payment selection",()=>{
   const app=fs.readFileSync(path.join(root,"js","app.js"),"utf8"),code=app.slice(app.indexOf("function fillMasterSelect"),app.indexOf("function populateBookingMasterSelects"));

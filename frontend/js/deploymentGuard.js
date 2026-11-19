@@ -5,7 +5,7 @@ const DEPLOYMENT_VERSION=(document.getElementById("appVersion")?.textContent||""
 let deploymentBookingBaseline=null,deploymentGuardBusy=false;
 
 function deploymentFormFields(){return Object.fromEntries(DEPLOYMENT_FORM_IDS.map(id=>[id,document.getElementById(id)?.value??""]))}
-function deploymentBookingState(){return{fields:deploymentFormFields(),passengers,bookingAccommodations,paymentBreakdown,bookingGroupPaymentSelection,creditSettlementDrafts:window.creditSettlementDraftSnapshot?.()||[],otherServiceDraft:window.otherServiceDraftSnapshot?.()||null}}
+function deploymentBookingState(){return{fields:deploymentFormFields(),passengers,bookingAccommodations,paymentBreakdown,bookingGroupPaymentSelection,paymentScopeEdited:bookingPaymentScopeEdited,paymentScopeAtLoad:bookingPaymentScopeAtLoad,creditSettlementDrafts:window.creditSettlementDraftSnapshot?.()||[],otherServiceDraft:window.otherServiceDraftSnapshot?.()||null}}
 function deploymentBookingSignature(){return JSON.stringify(deploymentBookingState())}
 function deploymentNotice(message){const node=document.getElementById("deploymentNotice");if(!node)return;node.textContent=message;node.classList.remove("hidden")}
 function deploymentSaveDraft(){const draft={...structuredClone(deploymentBookingState()),username:currentUser?.username||"",editingCode,pendingNewBookingCode,bookingPaymentLegacyMode,bookingPaymentLegacySnapshot,createdAt:Date.now()};sessionStorage.setItem(DEPLOYMENT_DRAFT_KEY,JSON.stringify(draft));return draft}
@@ -18,6 +18,7 @@ async function deploymentRestoreDraft(){
   for(const [id,value] of Object.entries(draft.fields||{})){const node=document.getElementById(id);if(!node)continue;if(node.tagName==="SELECT"&&value&&![...node.options].some(option=>option.value===value))node.add(new Option(`${value} (รายการเดิม)`,value));node.value=value}
   passengers=structuredClone(draft.passengers||[]);bookingAccommodations=structuredClone(draft.bookingAccommodations||[]);paymentBreakdown=structuredClone(draft.paymentBreakdown||{});bookingGroupPaymentSelection=structuredClone(draft.bookingGroupPaymentSelection||{equipment:"",island:""});
   bookingPaymentLegacyMode=Boolean(draft.bookingPaymentLegacyMode);bookingPaymentLegacySnapshot=structuredClone(draft.bookingPaymentLegacySnapshot||null);pendingNewBookingCode=draft.pendingNewBookingCode||null;
+  bookingPaymentScopeEdited=Boolean(draft.paymentScopeEdited);bookingPaymentScopeAtLoad=draft.paymentScopeAtLoad||'';
   window.creditSettlementRestoreDraft?.(draft.creditSettlementDrafts||[]);
   window.otherServiceRestoreDraft?.(draft.otherServiceDraft);
   updatePassengerCountInputs();renderPassengers();refreshSummary();renderPaymentBreakdownEditor();showPage("bookingPage");

@@ -45,7 +45,7 @@
       <button class="mobile-menu-toggle" onclick="toggleMobileMenu()">☰</button>
     </div>
     <div id="userBox" class="user-box"></div>
-    <div id="appVersion" class="app-version">Version 2026.11.12-01</div>
+    <div id="appVersion" class="app-version">Version 2026.11.19-01</div>
 
     <button onclick="showPage('dashboardPage')">Dashboard</button>
     <button data-permission="createBooking" onclick="openNewBooking()">+ เพิ่ม Booking</button>
@@ -169,7 +169,7 @@
           <h2>รวม <span id="grandTotal">0</span> บาท</h2>
           <div class="booking-payment-panel">
             <h3>การชำระเงิน</h3>
-            <p class="muted">ช่องทางหลักและสำรองใช้บันทึกข้อมูลการชำระค่าโปรแกรม ไม่ใช่การยืนยันรับเงินจริง</p>
+            <p class="muted">ช่องทางหลักและสำรองใช้แบ่งค่าทัวร์และที่พักที่เราจองให้ โดยหักมัดจำและขายเชื่อก่อน ไม่ใช่การยืนยันรับเงินจริง</p>
             <p id="legacyPaymentNotice" class="booking-payment-legacy hidden">Booking เดิมยังไม่มีข้อมูลช่องทางสำรอง หากไม่ได้กรอกใหม่ ระบบจะคงข้อมูลเดิมไว้</p>
             <div class="booking-payment-row">
               <div><label for="paymentMethod">ช่องทางชำระเงินหลัก</label><select id="paymentMethod" onchange="refreshSummary()"></select></div>
@@ -484,13 +484,13 @@
 <script src="js/smartPaste.js?v=20261019-01"></script>
 <script src="js/csvImport.js?v=20261019-01"></script>
 <script src="js/bookingListFilters.js?v=20261019-01"></script>
-<script src="js/app.js?v=20261112-01"></script>
+<script src="js/app.js?v=20261119-01"></script>
 <script src="js/bookingOriginal.js?v=20261021-03"></script>
 <script src="js/islandAddonMaster.js?v=20261030-03"></script>
 <script src="js/financial.js?v=20261108-01"></script>
 <script src="js/travelStops.js?v=20261029-02"></script>
 <script src="js/creditSettlements.js?v=20261107-03"></script>
 <script src="js/otherServices.js?v=20261112-01"></script>
-<script src="js/deploymentGuard.js?v=20261108-01"></script>
+<script src="js/deploymentGuard.js?v=20261119-01"></script>
 </body>
 </html>
