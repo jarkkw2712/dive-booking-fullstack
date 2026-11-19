@@ -1,3 +1,5 @@
+import {allocateTourAccommodation} from './tourAccommodationAllocation.js';
+
 const activeBooking=booking=>booking.status!=="cancelled";
 const passengersOf=booking=>Array.isArray(booking.passengers)?booking.passengers:[];
 const accommodationsOf=booking=>Array.isArray(booking.accommodations)&&booking.accommodations.length?booking.accommodations:passengersOf(booking).filter(person=>person.accommodationId);
@@ -135,9 +137,9 @@ function splitProgramRevenueLines(booking,lines,{includeDeposit=false,includeCre
 function bookingProgramPaymentLabel(booking){
   const breakdown=booking.paymentBreakdown||{};
   if(breakdown.version!==2)return booking.paymentMethod||"";
-  const gross=sumMoney(passengersOf(booking).filter(person=>person.program),person=>lineAmount(person.program.qty,person.program.price));
+  const combined=breakdown.allocationScope==='program_and_accommodation',gross=sumMoney(passengersOf(booking).filter(person=>person.program),person=>lineAmount(person.program.qty,person.program.price))+(combined?sumMoney(accommodationsOf(booking),accommodationRevenue):0);
   const due=Math.max(paymentCents(gross)-paymentCents(booking.depositAmount)-paymentCents(booking.creditAmount),0);
-  const secondary=breakdown.secondary?.method?Math.min(paymentCents(breakdown.secondary.amount),due):0;
+  const availableForSecondary=combined?Math.max(0,due-Math.min(paymentCents(breakdown.primary?.amount),due)):due,secondary=breakdown.secondary?.method?Math.min(paymentCents(breakdown.secondary.amount),availableForSecondary):0;
   const primary=`หลัก ${breakdown.primary?.method||booking.paymentMethod||"ไม่ระบุ"} ${(due-secondary)/100} บาท`;
   return secondary?`${primary} / สำรอง ${breakdown.secondary.method} ${secondary/100} บาท`:primary;
 }
@@ -165,12 +167,12 @@ function transportationRevenueLines(booking,paymentMethods,transportationMethods
 
 function serviceRevenueLines(booking,paymentMethods){
   const rows=[];
-  for(const person of passengersOf(booking)){
-    if(person.program)rows.push({source:isBoatProgram(person.program)?"boat":"package",packageDetail:packageDetail(person.program),amount:lineAmount(person.program.qty,person.program.price),paymentMethod:booking.paymentMethod||defaultPayment(paymentMethods,"general")});
+  for(const [personIndex,person] of passengersOf(booking).entries()){
+    if(person.program)rows.push({source:isBoatProgram(person.program)?"boat":"package",scopeKey:`p:${personIndex}`,packageDetail:packageDetail(person.program),amount:lineAmount(person.program.qty,person.program.price),paymentMethod:booking.paymentMethod||defaultPayment(paymentMethods,"general")});
     for(const addon of person.preAddOns||[]){if(addon.selected===false)continue;rows.push({source:isTentAddon(addon)?"tent":"equipment",amount:lineAmount(equipmentBillableUnits(addon),addon.price),paymentMethod:addon.paymentMethod||defaultPayment(paymentMethods,"equipment")||booking.paymentMethod||""})}
     for(const addon of person.islandAddOns||[])rows.push({source:"island",amount:lineAmount(islandBillableUnits(addon),addon.price),paymentMethod:addon.paymentMethod||defaultPayment(paymentMethods,"island")||booking.paymentMethod||""});
   }
-  for(const accommodation of accommodationsOf(booking))if(accommodation.accommodationBookedBy==="company")rows.push({source:tentSize(accommodation)?"tent":"accommodation",amount:accommodationRevenue(accommodation),paymentMethod:booking.paymentMethod||defaultPayment(paymentMethods,"general")});
+  for(const [index,accommodation] of accommodationsOf(booking).entries())if(accommodation.accommodationBookedBy==="company")rows.push({source:tentSize(accommodation)?"tent":"accommodation",scopeKey:`a:${index}`,bookingAccommodation:true,amount:accommodationRevenue(accommodation),paymentMethod:booking.paymentMethod||defaultPayment(paymentMethods,"general")});
   rows.push(...transportationRevenueLines(booking,paymentMethods));
   return rows;
 }
@@ -180,9 +182,11 @@ function serviceRevenueLines(booking,paymentMethods){
 // Keep amounts in cents while allocating to avoid fractional-baht drift.
 function tourRevenueLines(booking,paymentMethods){
   const lines=serviceRevenueLines(booking,paymentMethods).filter(line=>line.source!=="transport").map(line=>({...line}));
+  const combined=booking.paymentBreakdown?.allocationScope==='program_and_accommodation';
   for(const allocated of [booking.depositAmount,booking.creditAmount]){
     let remaining=paymentCents(allocated);
-    for(const group of [lines.filter(line=>line.source==="boat"||line.source==="package"),lines.filter(line=>line.source!=="boat"&&line.source!=="package")]){
+    const programs=lines.filter(line=>line.source==="boat"||line.source==="package"),others=lines.filter(line=>line.source!=="boat"&&line.source!=="package");
+    for(const group of combined?[programs,others.filter(line=>line.bookingAccommodation),others.filter(line=>!line.bookingAccommodation)]:[programs,others]){
       const cents=group.map(line=>paymentCents(line.amount)),gross=cents.reduce((sum,value)=>sum+value,0),deduction=Math.min(remaining,gross);
       if(!deduction)continue;
       const deductions=proportionalPaymentShares(deduction,cents);
@@ -191,6 +195,7 @@ function tourRevenueLines(booking,paymentMethods){
     }
   }
   const programs=lines.filter(line=>line.source==="boat"||line.source==="package");
+  if(combined){const lodging=lines.filter(line=>line.bookingAccommodation),breakdown=booking.paymentBreakdown||{};return[...allocateTourAccommodation([...programs,...lodging],{...breakdown.primary,method:breakdown.primary?.method||booking.paymentMethod},breakdown.secondary),...lines.filter(line=>!programs.includes(line)&&!line.bookingAccommodation)]}
   return[...splitProgramRevenueLines(booking,programs,{includeCredit:false}),...lines.filter(line=>line.source!=="boat"&&line.source!=="package")];
 }
 
@@ -261,6 +266,17 @@ function packageCostReport(bookings,date,packageCostRates=[]){
 }
 
 function tentSize(person){const value=normalized(`${person.accommodationId||""} ${person.accommodationName||""}`),price=accommodationUnitPrice(person);if(/บ้าน|house|bungalow/.test(value))return"";if(!/tent|เต็นท์|เตนท์/.test(value))return"";if(/ใหญ่|large/.test(value))return"large";if(/เล็ก|small/.test(value))return"small";return price>500?"large":"small"}
+function scopeGrossWithDeductions(booking,lines){
+  const copy=lines.map(line=>({...line})),deducted=[];
+  for(const [kind,value] of [['deposit',booking.depositAmount],['credit',booking.creditAmount]]){
+    let remaining=paymentCents(value);
+    for(const group of [copy.filter(line=>!line.bookingAccommodation),copy.filter(line=>line.bookingAccommodation)]){
+      const capacities=group.map(line=>paymentCents(line.amount)),shares=proportionalPaymentShares(Math.min(remaining,capacities.reduce((sum,v)=>sum+v,0)),capacities);
+      group.forEach((line,index)=>{if(shares[index])deducted.push({...line,allocationKind:kind,amount:shares[index]/100,paymentMethod:bookingSavedPaymentMethod(booking,kind)||booking.paymentMethod||''});line.amount=(capacities[index]-shares[index])/100});remaining-=shares.reduce((sum,v)=>sum+v,0);
+    }
+  }
+  const breakdown=booking.paymentBreakdown||{};return[...deducted,...allocateTourAccommodation(copy,{...breakdown.primary,method:breakdown.primary?.method||booking.paymentMethod},breakdown.secondary)];
+}
 function boatTentReport(bookings,date,paymentMethods=[],masterPrograms=[]){
   const rows=[];
   const boatMaster=masterPrograms.find(program=>normalized(program.program_id)==="boat_ticket");
@@ -269,10 +285,11 @@ function boatTentReport(bookings,date,paymentMethods=[],masterPrograms=[]){
     const qty=boatPeople.reduce((sum,person)=>sum+Math.max(money(person.program?.qty||1),0),0),amount=sumMoney(boatPeople,person=>lineAmount(person.program?.qty,person.program?.price)),price=money(boatMaster?.default_price??boatPeople[0].program?.defaultPrice??boatPeople[0].program?.price),defaultAmount=qty*price;
     let smallTentQty=0,largeTentQty=0,tentAmount=0;
     for(const person of accommodationsOf(booking)){if(!person.accommodationId||person.accommodationBookedBy!=="company")continue;const size=tentSize(person);if(!size)continue;const accommodationQty=accommodationQuantity(person);if(size==="large")largeTentQty+=accommodationQty;else smallTentQty+=accommodationQty;tentAmount+=accommodationRevenue(person)}
-    const programLines=splitProgramRevenueLines(booking,people.filter(person=>person.program).map(person=>({source:isBoatProgram(person.program)?"boat":"package",amount:lineAmount(person.program.qty,person.program.price),paymentMethod:booking.paymentMethod})),{includeDeposit:true}).filter(line=>line.source==="boat");
+    const combined=booking.paymentBreakdown?.allocationScope==='program_and_accommodation',scoped=combined?scopeGrossWithDeductions(booking,serviceRevenueLines(booking,paymentMethods).filter(line=>line.source==='boat'||line.source==='package'||line.bookingAccommodation)):null;
+    const programLines=(combined?scoped:splitProgramRevenueLines(booking,people.filter(person=>person.program).map(person=>({source:isBoatProgram(person.program)?"boat":"package",amount:lineAmount(person.program.qty,person.program.price),paymentMethod:booking.paymentMethod})),{includeDeposit:true})).filter(line=>line.source==="boat");
     const boatCash=sumMoney(programLines.filter(line=>paymentKind(line.paymentMethod,paymentMethods)==="cash"),line=>line.amount),boatTransfer=sumMoney(programLines.filter(line=>paymentKind(line.paymentMethod,paymentMethods)==="transfer"),line=>line.amount);
-    const tentKind=paymentKind(booking.paymentMethod,paymentMethods),tentCash=tentKind==="cash"?tentAmount:0,tentTransfer=tentKind==="transfer"?tentAmount:0;
-    const boatUnknown=sumMoney(programLines.filter(line=>paymentKind(line.paymentMethod,paymentMethods)==="unknown"),line=>line.amount),tentUnknown=tentKind==="unknown"?tentAmount:0;
+    const tentKind=paymentKind(booking.paymentMethod,paymentMethods),tentLines=combined?scoped.filter(line=>line.bookingAccommodation&&line.source==='tent'):[],tentCash=combined?sumMoney(tentLines.filter(line=>paymentKind(line.paymentMethod,paymentMethods)==='cash'),line=>line.amount):tentKind==="cash"?tentAmount:0,tentTransfer=combined?sumMoney(tentLines.filter(line=>paymentKind(line.paymentMethod,paymentMethods)==='transfer'),line=>line.amount):tentKind==="transfer"?tentAmount:0;
+    const boatUnknown=sumMoney(programLines.filter(line=>paymentKind(line.paymentMethod,paymentMethods)==="unknown"),line=>line.amount),tentUnknown=combined?sumMoney(tentLines.filter(line=>paymentKind(line.paymentMethod,paymentMethods)==='unknown'),line=>line.amount):tentKind==="unknown"?tentAmount:0;
     rows.push({returnDate:booking.returnDate||"",leader:leaderName(booking),qty,price,boatCash,boatTransfer,discount:Math.max(defaultAmount-amount,0),balance:amount,smallTentQty,largeTentQty,tentCash,tentTransfer,totalCash:boatCash+tentCash,totalTransfer:boatTransfer+tentTransfer,totalUnknown:boatUnknown+tentUnknown,customerSource:booking.source||booking.contactEmail||"",bookingCode:booking.bookingCode||""});
   }
   const fields=["qty","boatCash","boatTransfer","discount","balance","smallTentQty","largeTentQty","tentCash","tentTransfer","totalCash","totalTransfer","totalUnknown"],totals=Object.fromEntries(fields.map(field=>[field,rows.reduce((sum,row)=>sum+money(row[field]),0)]));
@@ -480,9 +497,9 @@ function receiptDocumentLines(booking,{masterAddOns,masterIslandAddOns,masterAcc
   const accommodations=new Map(masterAccommodations.map(row=>[row.accommodation_id,row]));
   const transport=new Map(transportationMethods.map(row=>[row.method_name,row]));
   const lines=[];
-  const add=(source,amount,paymentMethod)=>{const cents=receiptCents(amount);if(cents)lines.push({source,amount:receiptAmount(cents),paymentMethod})};
-  for(const person of passengersOf(booking)){
-    if(person.program)add("program",lineAmount(person.program.qty,person.program.price),booking.paymentMethod);
+  const add=(source,amount,paymentMethod,scopeKey)=>{const cents=receiptCents(amount);if(cents)lines.push({source,amount:receiptAmount(cents),paymentMethod,...(scopeKey?{scopeKey}:{})})};
+  for(const [personIndex,person] of passengersOf(booking).entries()){
+    if(person.program)add("program",lineAmount(person.program.qty,person.program.price),booking.paymentMethod,`p:${personIndex}`);
     const outbound=person.transportationMethod||booking.transportationMethod||"";
     if(transport.get(outbound)?.show_money_receipt===true)add("transport",transportAmount(person.transportationAmount,person.transportationQuantity),person.transportationPaymentMethod||defaultPayment(paymentMethods,isVanMethod(outbound,transportationMethods)?"transport":"general")||booking.paymentMethod);
     if(transport.get(person.returnTransportationMethod||"")?.show_money_receipt===true)add("transport",transportAmount(person.returnTransportationAmount,person.returnTransportationQuantity),person.returnTransportationPaymentMethod||defaultPayment(paymentMethods,isVanMethod(person.returnTransportationMethod,transportationMethods)?"transport":"general")||booking.paymentMethod);
@@ -497,9 +514,9 @@ function receiptDocumentLines(booking,{masterAddOns,masterIslandAddOns,masterAcc
       if(visibility!==false)add("island",lineAmount(islandBillableUnits(addon),addon.price),addon.paymentMethod||defaultPayment(paymentMethods,"island")||booking.paymentMethod);
     }
   }
-  for(const accommodation of accommodationsOf(booking)){
+  for(const [index,accommodation] of accommodationsOf(booking).entries()){
     if(!accommodation.accommodationId)continue;
-    if(accommodations.get(accommodation.accommodationId)?.show_money_receipt??true)add("accommodation",accommodationRevenue(accommodation),booking.paymentMethod);
+    if(accommodations.get(accommodation.accommodationId)?.show_money_receipt??true)add("accommodation",accommodationRevenue(accommodation),booking.paymentMethod,`a:${index}`);
   }
   return lines;
 }
@@ -507,13 +524,13 @@ const receiptDocumentTotal=(booking,masters)=>receiptDocumentLines(booking,maste
 function receiptV2BalanceSplit(booking,masters,deposit,credit,paymentMethods){
   const lines=receiptDocumentLines(booking,{...masters,paymentMethods}).map(line=>({...line}));
   let deduction=deposit+credit;
-  for(const group of [lines.filter(line=>line.source==="program"),lines.filter(line=>line.source!=="program")]){
+  const combined=booking.paymentBreakdown?.allocationScope==='program_and_accommodation',programs=lines.filter(line=>line.source==="program"),other=lines.filter(line=>line.source!=="program");
+  for(const group of combined?[programs,other.filter(line=>line.source==='accommodation'),other.filter(line=>line.source!=='accommodation')]:[programs,other]){
     const capacities=group.map(line=>receiptCents(line.amount)),shares=proportionalPaymentShares(Math.min(deduction,capacities.reduce((sum,value)=>sum+value,0)),capacities);
     group.forEach((line,index)=>{line.amount=receiptAmount(capacities[index]-shares[index])});
     deduction-=shares.reduce((sum,value)=>sum+value,0);
   }
-  const program=splitProgramRevenueLines(booking,lines.filter(line=>line.source==="program"),{includeCredit:false});
-  const remaining=[...program,...lines.filter(line=>line.source!=="program")];
+  const breakdown=booking.paymentBreakdown||{},remaining=combined?[...allocateTourAccommodation([...programs,...other.filter(line=>line.source==='accommodation')],{...breakdown.primary,method:breakdown.primary?.method||booking.paymentMethod},breakdown.secondary),...other.filter(line=>line.source!=='accommodation')]:[...splitProgramRevenueLines(booking,programs,{includeCredit:false}),...other];
   return remaining.reduce((result,line)=>{result[paymentKind(line.paymentMethod,paymentMethods)]+=receiptCents(line.amount);return result},{cash:0,transfer:0,unknown:0});
 }
 function receiptPaymentSplit(amount,source,selected,paymentMethods){
@@ -528,13 +545,26 @@ function receiptPaymentSplit(amount,source,selected,paymentMethods){
   });
   return{cash,transfer,unknown};
 }
+function receiptScopedAllocation(booking,masters,paymentMethods){
+  const visible=receiptDocumentLines(booking,{...masters,paymentMethods}),visibleScope=new Set(visible.map(line=>line.scopeKey).filter(Boolean));
+  const allScope=serviceRevenueLines(booking,paymentMethods).filter(line=>line.scopeKey),allocated=scopeGrossWithDeductions(booking,allScope).filter(line=>visibleScope.has(line.scopeKey));
+  const other=visible.filter(line=>!line.scopeKey).map(line=>({...line})),grossScope=allScope.reduce((sum,line)=>sum+receiptCents(line.amount),0),depositCents=paymentCents(booking.depositAmount),creditCents=paymentCents(booking.creditAmount);
+  const depositOverflow=Math.max(0,depositCents-grossScope),creditOverflow=Math.max(0,depositCents+creditCents-grossScope)-depositOverflow;
+  let deposit=allocated.filter(line=>line.allocationKind==='deposit').reduce((sum,line)=>sum+receiptCents(line.amount),0),credit=allocated.filter(line=>line.allocationKind==='credit').reduce((sum,line)=>sum+receiptCents(line.amount),0);
+  for(const [kind,requested] of [['deposit',depositOverflow],['credit',creditOverflow]]){
+    const capacities=other.map(line=>receiptCents(line.amount)),shares=proportionalPaymentShares(Math.min(requested,capacities.reduce((sum,v)=>sum+v,0)),capacities);
+    other.forEach((line,index)=>{line.amount=receiptAmount(capacities[index]-shares[index])});const taken=shares.reduce((sum,v)=>sum+v,0);if(kind==='deposit')deposit+=taken;else credit+=taken;
+  }
+  const balance=[...allocated.filter(line=>!line.allocationKind),...other].reduce((result,line)=>{result[paymentKind(line.paymentMethod,paymentMethods)]+=receiptCents(line.amount);return result},{cash:0,transfer:0,unknown:0});
+  return{deposit,credit,balance};
+}
 function dailyReceiptSummary(bookings,date,paymentMethods,masters,creditSettlements=[]){
   const daily=bookings.filter(booking=>activeBooking(booking)&&booking.travelDate===date),totals={depositCash:0,depositTransfer:0,creditCash:0,creditTransfer:0,balanceCash:0,balanceTransfer:0,totalCash:0,totalTransfer:0,totalUnknown:0,grandTotal:0};
   const rows=daily.map((booking,index)=>{
-    const total=receiptDocumentTotal(booking,masters),deposit=Math.min(receiptCents(booking.depositAmount),total),credit=Math.min(receiptCents(booking.creditAmount),total-deposit),balance=total-deposit-credit,breakdown=booking.paymentBreakdown||{};
+    const total=receiptDocumentTotal(booking,masters),breakdown=booking.paymentBreakdown||{},scoped=breakdown.allocationScope==='program_and_accommodation'?receiptScopedAllocation(booking,masters,paymentMethods):null,deposit=scoped?scoped.deposit:Math.min(receiptCents(booking.depositAmount),total),credit=scoped?scoped.credit:Math.min(receiptCents(booking.creditAmount),total-deposit),balance=total-deposit-credit;
     const depositSplit=receiptPaymentSplit(receiptAmount(deposit),breakdown.deposit,bookingSavedPaymentMethod(booking,"deposit"),paymentMethods);
     const creditSplit=receiptPaymentSplit(receiptAmount(credit),breakdown.credit,bookingSavedPaymentMethod(booking,"credit"),paymentMethods);
-    const balanceSplit=breakdown.version===2?receiptV2BalanceSplit(booking,masters,deposit,credit,paymentMethods):receiptPaymentSplit(receiptAmount(balance),breakdown.remaining,booking.paymentMethod,paymentMethods);
+    const balanceSplit=scoped?scoped.balance:breakdown.version===2?receiptV2BalanceSplit(booking,masters,deposit,credit,paymentMethods):receiptPaymentSplit(receiptAmount(balance),breakdown.remaining,booking.paymentMethod,paymentMethods);
     const row={no:index+1,agent:booking.agentName||"",leader:leaderName(booking),program:uniqueValues(passengersOf(booking),p=>programShort(p.program?.name)),depositCash:receiptAmount(depositSplit.cash),depositTransfer:receiptAmount(depositSplit.transfer),creditCash:receiptAmount(creditSplit.cash),creditTransfer:receiptAmount(creditSplit.transfer),balanceCash:receiptAmount(balanceSplit.cash),balanceTransfer:receiptAmount(balanceSplit.transfer),totalCash:receiptAmount(depositSplit.cash+creditSplit.cash+balanceSplit.cash),totalTransfer:receiptAmount(depositSplit.transfer+creditSplit.transfer+balanceSplit.transfer),totalUnknown:receiptAmount(depositSplit.unknown+creditSplit.unknown+balanceSplit.unknown),grandTotal:receiptAmount(total)};
     for(const key of Object.keys(totals))totals[key]+=row[key];
     return row;

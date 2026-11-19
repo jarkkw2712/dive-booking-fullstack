@@ -27,6 +27,25 @@ test("credit settlement rows appear only on later receipt dates and do not chang
   assert.equal(originalDay.rows.length,0);
 });
 
+test('new scoped payments fill tour before lodging across daily, monthly, receipt and boat reports',()=>{
+  const date='2026-11-18',paymentMethods=[{method_id:'cash',method_name:'เงินสด',payment_type:'cash'},{method_id:'bank_transfer_naruemon',method_name:'นฤมล',payment_type:'transfer'}];
+  const booking={bookingCode:'SCOPED-1',status:'confirmed',travelDate:date,paymentMethod:'เงินสด',depositAmount:0,creditAmount:0,paymentBreakdown:{version:2,allocationScope:'program_and_accommodation',primary:{method:'เงินสด',amount:3000},secondary:{method:'นฤมล',amount:5500}},passengers:[{program:{programId:'boat_ticket',qty:1,price:4600}}],accommodations:[{accommodationId:'SB Tent',accommodationName:'เต็นท์ใหญ่',accommodationBookedBy:'company',accommodationQty:2,accommodationNights:3,accommodationPrice:650}]};
+  const common={bookings:[booking],date,toDate:date,paymentMethods,masterAccommodations:[{accommodation_id:'SB Tent',show_money_receipt:true}]};
+  const daily=buildPrintCenterReport({...common,type:'tour_expense_reference'}).rows[0];
+  assert.deepEqual([daily.boatCash,daily.boatTransfer,daily.tentCash,daily.tentTransfer,daily.totalRevenue],[3000,1600,0,3900,8500]);
+  const receipt=buildPrintCenterReport({...common,type:'receipt_summary'}).rows[0];assert.deepEqual([receipt.balanceCash,receipt.balanceTransfer,receipt.grandTotal],[3000,5500,8500]);
+  const boat=buildPrintCenterReport({...common,type:'boat_tent_reference'}).rows[0];assert.deepEqual([boat.boatCash,boat.boatTransfer,boat.tentCash,boat.tentTransfer],[3000,1600,0,3900]);
+  const monthly=buildPrintCenterReport({...common,type:'tour_monthly_reference'}).rows[0];assert.deepEqual([monthly.cash,monthly.transfer],[3000,5500]);
+  const depositBooking={...booking,depositAmount:1000,depositPaymentMethod:'นฤมล',paymentBreakdown:{...booking.paymentBreakdown,primary:{method:'เงินสด',amount:3000},secondary:{method:'นฤมล',amount:4500}}};
+  const after=buildPrintCenterReport({...common,bookings:[depositBooking],type:'tour_expense_reference'}).rows[0];assert.deepEqual([after.boatCash,after.boatTransfer,after.tentCash,after.tentTransfer,after.deposit],[3000,600,0,3900,1000]);
+  const old={...booking,paymentBreakdown:{...booking.paymentBreakdown,allocationScope:undefined,primary:{method:'เงินสด',amount:4600},secondary:{method:'นฤมล',amount:3900}}};
+  const previous=buildPrintCenterReport({...common,bookings:[old],type:'tour_expense_reference'}).rows[0];assert.deepEqual([previous.boatCash,previous.boatTransfer,previous.tentCash,previous.tentTransfer],[700,3900,3900,0]);
+});
+test('scoped receipt keeps global allocation when earlier accommodation is hidden',()=>{
+  const date='2026-11-18',booking={status:'confirmed',travelDate:date,paymentMethod:'สด',paymentBreakdown:{version:2,allocationScope:'program_and_accommodation',primary:{method:'สด',amount:6000},secondary:{method:'โอน',amount:3500}},passengers:[{program:{programId:'boat_ticket',qty:1,price:4600}}],accommodations:[{accommodationId:'hidden',accommodationBookedBy:'company',accommodationQty:1,accommodationPrice:3900},{accommodationId:'visible',accommodationBookedBy:'company',accommodationQty:1,accommodationPrice:1000}]},paymentMethods=[{method_id:'cash',method_name:'สด',payment_type:'cash'},{method_id:'bank_transfer',method_name:'โอน',payment_type:'transfer'}],masters=[{accommodation_id:'hidden',show_money_receipt:false},{accommodation_id:'visible',show_money_receipt:true}];
+  const row=buildPrintCenterReport({bookings:[booking],date,type:'receipt_summary',masterAccommodations:masters,paymentMethods}).rows[0];assert.deepEqual([row.balanceCash,row.balanceTransfer,row.grandTotal],[4600,1000,5600]);
+});
+
 test("equipment range sums daily program groups and retains historical master columns without duplicating totals",()=>{
   const item=(id,program,amount,method,date='2026-11-07')=>({bookingCode:id,status:'confirmed',travelDate:date,passengers:[{program:{name:program},preAddOns:[{id:'mask',name:'หน้ากาก',selected:true,qty:2,nights:1,price:amount,paymentMethod:method}]}]});
   const bookings=[item('A','ตั๋วเรือ',50,'เงินสด'),item('B','One Day Trip',100,'นฤมล'),item('C','ตั๋วเรือ',25,'เงินสด','2026-11-08')],masterAddOns=[{addon_id:'mask',addon_name:'หน้ากาก'},{addon_id:'fin',addon_name:'ฟิน'}],paymentMethods=[{method_id:'cash',method_name:'เงินสด',payment_type:'cash'},{method_id:'bank_transfer',method_name:'นฤมล',payment_type:'transfer'}];
