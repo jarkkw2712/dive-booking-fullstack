@@ -20,5 +20,11 @@ test("an old browser cannot silently replace saved Island Add-on days",async()=>
   assert.match(blocked.error.message,/รีเฟรช/);
   assert.deepEqual(calls,["list_bookings_json_v27"]);
   const saved=await context.save({bookingCode:"BK1",passengers:[{islandAddOns:[{id:"dive",qty:2,price:100,days:3}]}]});
-  assert.equal(saved.data.bookingCode,"BK1");assert.equal(calls.at(-1),"upsert_booking_v32");
+  assert.equal(saved.data.bookingCode,"BK1");assert.equal(calls.at(-1),"upsert_booking_v33");
+});
+test('driver assignment payload cannot silently fall back to an older save RPC',async()=>{
+  const calls=[],context={supabaseAdmin:{rpc:async name=>{calls.push(name);return{error:{code:'PGRST202',message:'not found'}}}},missingBookingRpc:error=>['PGRST202','42883'].includes(error?.code)};
+  vm.runInNewContext(`${saveSource};this.save=saveBookingRpc`,context);
+  const result=await context.save({passengers:[],vanAssignments:[]});
+  assert.equal(result.migrationRequired,true);assert.deepEqual(calls,['upsert_booking_v33']);
 });

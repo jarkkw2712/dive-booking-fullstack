@@ -8,6 +8,12 @@ import { buildPrintCenterReport } from "../src/services/reportService.js";
 
 const testDir=path.dirname(fileURLToPath(import.meta.url));
 
+test('van work rows separate assignments for the same booking and route',()=>{
+  const date='2026-12-01',bookings=[{bookingCode:'DRIVER-1',status:'confirmed',travelDate:date,leaderFirstName:'A',passengers:[{transportationMethod:'รถตู้',outboundDriver:'หนึ่ง'},{transportationMethod:'รถตู้',outboundDriver:'สอง'},{transportationMethod:'รถตู้'}]}];
+  const report=buildPrintCenterReport({bookings,date,type:'van_work_order_reference'});
+  assert.equal(report.rows.length,3);assert.deepEqual(report.rows.map(row=>row.driver).sort(),['','หนึ่ง','สอง'].sort());assert.equal(report.summary.pax,3);
+});
+
 test('equipment variants classify a mixed booking by its leader without duplicating equipment',()=>{
   const date='2026-12-01',bookings=[{bookingCode:'MIX',status:'confirmed',travelDate:date,leaderFirstName:'A',passengers:[{isLeader:true,program:{programId:'boat_ticket',name:'ตั๋วเรือ'},preAddOns:[{id:'mask',name:'หน้ากาก',qty:3,price:100,selected:true}]},{program:{programId:'one_day',name:'One Day Trip'}}]}],args={bookings,date,toDate:date,masterAddOns:[{addon_id:'mask',addon_name:'หน้ากาก'}]};
   for(const type of ['equipment_summary','equipment_summary_range']){const r=buildPrintCenterReport({...args,type});assert.equal(r.equipmentTotals.equipment.mask,3);assert.equal(r.variants[0].equipmentTotals.equipment.mask,0);assert.equal(r.variants[1].equipmentTotals.equipment.mask,3)}

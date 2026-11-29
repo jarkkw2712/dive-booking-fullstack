@@ -40,7 +40,8 @@ router.get("/print-center",async(req,res)=>{
     if(type==="equipment_summary_range"&&(Date.parse(`${to||date}T00:00:00Z`)-Date.parse(`${date}T00:00:00Z`))/86400000>=366)return res.status(400).json({error:"รายงานอุปกรณ์รองรับช่วงวันที่ไม่เกิน 366 วัน"});
     if(req.user?.role!=="admin"&&!reportPermissions[type].some(permission=>req.user?.permissions?.[permission]))return res.status(403).json({error:"Permission denied for this report"});
     if(!nonFinancialReportTypes.has(type)&&!can(req.user,"viewMoney"))return res.status(403).json({error:"Permission denied: viewMoney"});
-    let bookingResult=await supabaseAdmin.rpc("list_bookings_json_v27");
+    let bookingResult=await supabaseAdmin.rpc("list_bookings_json_v29");
+    if(["PGRST202","42883"].includes(bookingResult.error?.code))bookingResult=await supabaseAdmin.rpc("list_bookings_json_v27");
     if(["PGRST202","42883"].includes(bookingResult.error?.code))bookingResult=await supabaseAdmin.rpc("list_bookings_json_v26");
     if(["PGRST202","42883"].includes(bookingResult.error?.code))bookingResult=await supabaseAdmin.rpc("list_bookings_json_v25");
     if(["PGRST202","42883"].includes(bookingResult.error?.code))bookingResult=await supabaseAdmin.rpc("list_bookings_json_v24");

@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
-    "test": "node --test test/*.test.js ../frontend/test/*.test.cjs",
+    "test": "node --test test/*.test.js test/*.test.cjs ../frontend/test/*.test.cjs",
     "check": "node --check src/server.js"
   },
   "dependencies": {
@@ -20,6 +20,7 @@
     "resend": "^6.18.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.3.14",
     "nodemon": "^3.1.4"
   }
 }
