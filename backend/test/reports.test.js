@@ -8,6 +8,17 @@ import { buildPrintCenterReport } from "../src/services/reportService.js";
 
 const testDir=path.dirname(fileURLToPath(import.meta.url));
 
+test('equipment variants classify a mixed booking by its leader without duplicating equipment',()=>{
+  const date='2026-12-01',bookings=[{bookingCode:'MIX',status:'confirmed',travelDate:date,leaderFirstName:'A',passengers:[{isLeader:true,program:{programId:'boat_ticket',name:'ตั๋วเรือ'},preAddOns:[{id:'mask',name:'หน้ากาก',qty:3,price:100,selected:true}]},{program:{programId:'one_day',name:'One Day Trip'}}]}],args={bookings,date,toDate:date,masterAddOns:[{addon_id:'mask',addon_name:'หน้ากาก'}]};
+  for(const type of ['equipment_summary','equipment_summary_range']){const r=buildPrintCenterReport({...args,type});assert.equal(r.equipmentTotals.equipment.mask,3);assert.equal(r.variants[0].equipmentTotals.equipment.mask,0);assert.equal(r.variants[1].equipmentTotals.equipment.mask,3)}
+});
+
+test('upcoming tents use booking departure and explicit accommodation names and nights',()=>{
+  const bookings=[{bookingCode:'T1',status:'confirmed',travelDate:'2026-12-01',leaderFirstName:'หนึ่ง',accommodations:[{accommodationId:'a',accommodationName:'เต็นท์ใหญ่',accommodationBookedBy:'customer',accommodationQty:2,accommodationNights:3},{accommodationId:'b',accommodationName:'เต็นท์เล็ก',accommodationBookedBy:'company',accommodationQty:1,accommodationNights:2},{accommodationId:'c',accommodationName:'บ้านใหญ่',accommodationQty:8}]},{bookingCode:'T2',travelDate:'2026-12-03',accommodations:[{accommodationId:'b',accommodationName:'เต็นท์เล็ก',accommodationQty:4}]}];
+  const report=buildPrintCenterReport({bookings,date:'2026-12-01',toDate:'2026-12-02',type:'upcoming_tent'});
+  assert.equal(report.rows.length,2);assert.deepEqual(report.rows.map(row=>[row.large,row.small,row.nights]),[[2,0,3],[0,1,2]]);assert.deepEqual(report.totals,{large:2,small:1});
+});
+
 test("credit settlement rows appear only on later receipt dates and do not change other reports",()=>{
   const booking={bookingCode:"CREDIT-A",status:"confirmed",travelDate:"2026-10-23",returnDate:"2026-10-25",leaderTitle:"นาย",leaderFirstName:"A",creditAmount:1650,creditPaymentMethod:"เงินสด",paymentMethod:"เงินสด",passengers:[{program:{programId:"boat_ticket",name:"ตั๋วเรือ",price:1650,qty:1}}]};
   const settlements=[{bookingCode:"CREDIT-A",date:"2026-10-28",paymentType:"cash",amount:1000},{bookingCode:"CREDIT-A",date:"2026-11-01",paymentType:"transfer",amount:650},{bookingCode:"CREDIT-A",date:"2026-10-23",paymentType:"cash",amount:100}];

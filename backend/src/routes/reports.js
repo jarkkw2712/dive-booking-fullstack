@@ -8,7 +8,7 @@ const router=express.Router();
 router.use(requireAuth);
 const dailyPermissions=["printCounterReport","printDailyReport"];
 const reportPermissions={
-  register_summary:dailyPermissions,register_summary_range:dailyPermissions,front_charge:dailyPermissions,receipt_summary:dailyPermissions,equipment_summary:dailyPermissions,equipment_summary_range:dailyPermissions,
+  register_summary:dailyPermissions,register_summary_range:dailyPermissions,front_charge:dailyPermissions,receipt_summary:dailyPermissions,equipment_summary:dailyPermissions,equipment_summary_range:dailyPermissions,upcoming_tent:dailyPermissions,
   counter:dailyPermissions,boat:["printBoatReport","printDailyReport"],island:["addIslandAddOn","printBoatReport","printDailyReport"],
   insurance:["printInsuranceReport"],driver:dailyPermissions,management:["printManagementReport"],
   tour_expense_reference:dailyPermissions,tent_fee_reference:dailyPermissions,van_daily_reference:dailyPermissions,van_work_order_reference:dailyPermissions,songthaew_work_order_reference:dailyPermissions,
@@ -17,7 +17,7 @@ const reportPermissions={
   tour_monthly_reference:dailyPermissions,van_monthly_reference:dailyPermissions
 };
 const paymentReportTypes=new Set(["receipt_summary","tour_expense_reference","van_daily_reference","van_work_order_reference","tour_monthly_reference","van_monthly_reference","boat_tent_reference"]);
-const nonFinancialReportTypes=new Set(["boat","island","insurance","driver","customer_travel_daily_reference","register_summary","register_summary_range","front_charge","songthaew_work_order_reference"]);
+const nonFinancialReportTypes=new Set(["boat","island","insurance","driver","customer_travel_daily_reference","register_summary","register_summary_range","front_charge","songthaew_work_order_reference","upcoming_tent"]);
 async function creditSettlementsForDate(date){
   const result=[];
   for(let offset=0;;offset+=1000){

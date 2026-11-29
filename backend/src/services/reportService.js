@@ -266,6 +266,20 @@ function packageCostReport(bookings,date,packageCostRates=[]){
 }
 
 function tentSize(person){const value=normalized(`${person.accommodationId||""} ${person.accommodationName||""}`),price=accommodationUnitPrice(person);if(/บ้าน|house|bungalow/.test(value))return"";if(!/tent|เต็นท์|เตนท์/.test(value))return"";if(/ใหญ่|large/.test(value))return"large";if(/เล็ก|small/.test(value))return"small";return price>500?"large":"small"}
+function upcomingTentReport(bookings,from,to){
+  const rows=[],unclassified=[];
+  for(const booking of bookings.filter(item=>activeBooking(item)&&item.travelDate>=from&&item.travelDate<=to).sort((a,b)=>String(a.travelDate).localeCompare(String(b.travelDate))||leaderName(a).localeCompare(leaderName(b),'th'))){
+    const nights=new Map();
+    for(const stay of accommodationsOf(booking)){
+      const name=normalized(stay.accommodationName||''),isTent=/เต็นท์|เตนท์|tent/.test(name),size=/ใหญ่|large/.test(name)?'large':/เล็ก|small/.test(name)?'small':'';
+      if(!isTent)continue;
+      if(!size){unclassified.push({bookingCode:booking.bookingCode||'',leader:leaderName(booking),name:stay.accommodationName||'',qty:accommodationQuantity(stay)});continue}
+      const night=accommodationNights(stay),entry=nights.get(night)||{large:0,small:0};entry[size]+=accommodationQuantity(stay);nights.set(night,entry);
+    }
+    for(const [night,qty] of nights)rows.push({no:rows.length+1,date:booking.travelDate,bookingCode:booking.bookingCode||'',leader:leaderName(booking),large:qty.large,small:qty.small,nights:night});
+  }
+  return{date:from,type:'upcoming_tent',title:'ใบรายงานเต็นท์ล่วงหน้า',range:{from,to},rows,unclassified,totals:{large:sumMoney(rows,row=>row.large),small:sumMoney(rows,row=>row.small)}};
+}
 function scopeGrossWithDeductions(booking,lines){
   const copy=lines.map(line=>({...line})),deducted=[];
   for(const [kind,value] of [['deposit',booking.depositAmount],['credit',booking.creditAmount]]){
@@ -581,9 +595,11 @@ function dailyReceiptSummary(bookings,date,paymentMethods,masters,creditSettleme
   for(const key of Object.keys(totals))totals[key]=receiptAmount(receiptCents(totals[key]));
   return{date,type:"receipt_summary",title:"ใบสรุปยอดใบสำคัญรับเงิน",purpose:"รายงานประจำวัน",rows,receiptTotals:totals,summary:{bookings:daily.length,pax:daily.reduce((sum,booking)=>sum+passengersOf(booking).length,0)}};
 }
-function dailyEquipmentSummary(bookings,date,masterAddOns=[],paymentMethods=[]){
+function equipmentBookingGroup(booking){const people=passengersOf(booking),leader=people.find(person=>person.isLeader)||people[0],program=leader?.program;if(!program?.programId&&!program?.name)return'';return isBoatProgram(program)?'boat':'package'}
+function dailyEquipmentSummary(bookings,date,masterAddOns=[],paymentMethods=[],group=''){
   const daily=bookings.filter(booking=>activeBooking(booking)&&booking.travelDate===date)
     .filter(booking=>passengersOf(booking).some(person=>(person.preAddOns||[]).some(addon=>addon.selected!==false)))
+    .filter(booking=>!group||group==='all'||equipmentBookingGroup(booking)===group)
     .sort((a,b)=>String(a.bookingCode||"").localeCompare(String(b.bookingCode||"")));
   const orderedMaster=[...masterAddOns].sort((a,b)=>Number(a.sort_order??9999)-Number(b.sort_order??9999)||String(a.addon_name||"").localeCompare(String(b.addon_name||""),"th"));
   const equipmentColumns=orderedMaster.map(item=>({code:item.addon_id,name:item.addon_name||item.addon_id}));
@@ -615,18 +631,22 @@ function dailyEquipmentSummary(bookings,date,masterAddOns=[],paymentMethods=[]){
   const equipmentTotals={equipment:Object.fromEntries(equipmentColumns.map(item=>[item.code,rows.reduce((sum,row)=>sum+money(row.equipment[item.code]),0)])),
     cash:sumMoney(rows,row=>row.cash),transfer:sumMoney(rows,row=>row.transfer),unknown:sumMoney(rows,row=>row.unknown),total:sumMoney(rows,row=>row.total),
     pax:rows.reduce((sum,row)=>sum+row.pax,0)};
-  return{date,type:"equipment_summary",title:"ใบรายงานอุปกรณ์",purpose:"จำนวนอุปกรณ์ที่เบิกและรายได้อุปกรณ์ตามวันเดินทางไป",
+  const report={date,type:"equipment_summary",title:"ใบรายงานอุปกรณ์"+(group==='boat'?' — ตั๋วเรือ':group==='package'?' — แพ็กเกจ':''),purpose:"จำนวนอุปกรณ์ที่เบิกและรายได้อุปกรณ์ตามวันเดินทางไป",
     equipmentColumns,rows,equipmentTotals,summary:{bookings:rows.length,pax:equipmentTotals.pax}};
+  if(!group){report.variants=['package','boat'].map(key=>dailyEquipmentSummary(bookings,date,masterAddOns,paymentMethods,key));report.unclassified=daily.filter(booking=>!equipmentBookingGroup(booking)).map(booking=>({bookingCode:booking.bookingCode||'',leader:leaderName(booking)}))}
+  return report;
 }
 
-function rangeEquipmentSummary(bookings,from,to,masterAddOns,paymentMethods){
-  const days=reportDays(from,to),daily=days.map(date=>dailyEquipmentSummary(bookings,date,masterAddOns,paymentMethods)),columns=new Map();
+function rangeEquipmentSummary(bookings,from,to,masterAddOns,paymentMethods,group=''){
+  const days=reportDays(from,to),daily=days.map(date=>dailyEquipmentSummary(bookings,date,masterAddOns,paymentMethods,group||'all')),columns=new Map();
   for(const report of daily)for(const col of report.equipmentColumns)if(!columns.has(col.code))columns.set(col.code,col);
-  const equipmentColumns=[...columns.values()],empty=()=>({pax:0,equipment:{},cash:0,transfer:0,unknown:0,total:0});
+  const equipmentColumns=[...columns.values()],empty=()=>({pax:0,equipment:Object.fromEntries(equipmentColumns.map(col=>[col.code,0])),cash:0,transfer:0,unknown:0,total:0});
   const add=(target,row)=>{target.pax+=row.pax;for(const col of equipmentColumns)target.equipment[col.code]=(target.equipment[col.code]||0)+(row.equipment?.[col.code]||0);for(const key of ['cash','transfer','unknown','total'])target[key]=Math.round((target[key]+Number(row[key]||0))*100)/100;return target};
   const detail=[],dailyRows=[],grand=empty();
   for(const report of daily){if(!report.rows.length)continue;const groups=new Map(),subtotal=empty();for(const row of report.rows){const key=row.program||'ไม่ระบุโปรแกรม';if(!groups.has(key))groups.set(key,empty());add(groups.get(key),row);add(subtotal,row);add(grand,row)}for(const [program,values] of groups)detail.push({date:report.date,program,...values});detail.push({date:report.date,subtotal:true,...subtotal});dailyRows.push({date:report.date,...subtotal})}
-  return{date:from,type:'equipment_summary_range',title:'ใบรายงานอุปกรณ์ (ช่วงวันที่)',range:{from,to},equipmentColumns,rows:detail,dailyRows,equipmentTotals:grand,summary:{pax:grand.pax}};
+  const report={date:from,type:'equipment_summary_range',title:'ใบรายงานอุปกรณ์ (ช่วงวันที่)'+(group==='boat'?' — ตั๋วเรือ':group==='package'?' — แพ็กเกจ':''),range:{from,to},equipmentColumns,rows:detail,dailyRows,equipmentTotals:grand,summary:{pax:grand.pax}};
+  if(!group){report.variants=['package','boat'].map(key=>rangeEquipmentSummary(bookings,from,to,masterAddOns,paymentMethods,key));report.unclassified=bookings.filter(booking=>activeBooking(booking)&&booking.travelDate>=from&&booking.travelDate<=to&&!equipmentBookingGroup(booking)&&passengersOf(booking).some(person=>(person.preAddOns||[]).some(addon=>addon.selected!==false))).map(booking=>({bookingCode:booking.bookingCode||'',leader:leaderName(booking)}))}
+  return report;
 }
 
 export function buildPrintCenterReport({bookings=[],financialRows=[],expenseRows=[],paymentMethods=[],masterPrograms=[],masterAddOns=[],masterIslandAddOns=[],masterAccommodations=[],masterAgents=[],transportationMethods=[],packageCostRates=[],creditSettlements=[],date,toDate,type}){
@@ -640,6 +660,7 @@ export function buildPrintCenterReport({bookings=[],financialRows=[],expenseRows
   if(type==="receipt_summary")return dailyReceiptSummary(bookings,date,paymentMethods,{masterAddOns,masterIslandAddOns,masterAccommodations,transportationMethods},creditSettlements);
   if(type==="equipment_summary")return dailyEquipmentSummary(active,date,masterAddOns,paymentMethods);
   if(type==="equipment_summary_range")return rangeEquipmentSummary(active,date,toDate,masterAddOns,paymentMethods);
+  if(type==="upcoming_tent")return upcomingTentReport(active,date,toDate);
   if(type==="management")return{date,type,...managementReport(active,financialRows,expenseRows,date,toDate,masterAddOns,masterAccommodations)};
   if(type==="tour_expense_reference")return tourExpenseReferenceReport(active,date,toDate,paymentMethods);
   if(type==="tent_fee_reference")return tentFeeReferenceReport(active,date,toDate);
