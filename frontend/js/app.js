@@ -342,9 +342,9 @@ function frontChargeReportHtml(report){
 }
 function equipmentReportHtml(report){
   const actions='<div class="document-actions"><button class="btn primary" onclick="window.print()">Print / Save PDF</button></div>',columns=report.equipmentColumns||[],rows=report.rows||[],totals=report.equipmentTotals||{},company=getCompanySettings(),logo=cachedCompanyLogo(company),chunks=[];
-  for(let index=0;index<columns.length;index+=7)chunks.push(columns.slice(index,index+7));
+  if(columns.length)chunks.push(columns);
   if(!chunks.length)chunks.push([]);
-  return actions+chunks.map((equipment,pageIndex)=>`<section class="report-paper report-daily-landscape equipment-report-page">
+  const pages=chunks.map((equipment,pageIndex)=>`<section class="report-paper report-daily-landscape equipment-report-page">
     <div class="report-header"><div><h1>${escapeHtml(report.title||"ใบรายงานอุปกรณ์")}</h1><div>วันเดินทางไป ${escapeHtml(report.date||"")}${chunks.length>1?` · ชุดอุปกรณ์ ${pageIndex+1}/${chunks.length}`:""}</div></div><div class="equipment-report-company">${logo?`<img src="${escapeHtml(logo)}" alt="Sabina Tour logo">`:""}<div><b>${escapeHtml(company.company_name||"Sabina Tour Booking")}</b><span>${escapeHtml(company.address||"")}</span><span>โทร ${escapeHtml(company.phone||"-")} · เลขประจำตัวผู้เสียภาษี ${escapeHtml(company.tax_id||"-")}</span></div></div></div>
     <p class="equipment-report-note">ช่องอุปกรณ์แสดงจำนวนชิ้นที่เบิก · ยอดเงินคิดจำนวนชิ้น × จำนวนคืน × ราคาต่อชิ้นต่อคืน</p>
     <table class="data-table equipment-report-table"><colgroup><col class="equipment-col-no"><col class="equipment-col-leader"><col class="equipment-col-pax"><col class="equipment-col-program">${equipment.map(()=>'<col class="equipment-col-item">').join("")}<col class="equipment-col-money"><col class="equipment-col-money"><col class="equipment-col-money"><col class="equipment-col-money"></colgroup>
@@ -353,12 +353,20 @@ function equipmentReportHtml(report){
       <tr class="report-total-row"><th colspan="2">รวม</th><th class="num">${Number(totals.pax||0)}</th><th></th>${equipment.map(item=>`<th class="num">${Number(totals.equipment?.[item.code]||0)}</th>`).join("")}<th class="num">${money(totals.cash)}</th><th class="num">${money(totals.transfer)}</th><th class="num">${money(totals.unknown)}</th><th class="num">${money(totals.total)}</th></tr></tbody>
     </table>${chunks.length>1?'<p class="equipment-report-note">ยอดเงินเป็นยอดรวมของอุปกรณ์ทั้งหมดในเอกสาร แสดงซ้ำเพื่อใช้อ้างอิงทุกชุดคอลัมน์</p>':""}
   </section>`).join("");
+  const warnings=(report.unclassified||[]).map(row=>`${escapeHtml(row.leader)} (${escapeHtml(row.bookingCode)})`).join(', ');
+  return actions+(warnings?`<p>ไม่ระบุโปรแกรมหัวหน้าทริป จึงแสดงเฉพาะชุดรวม: ${warnings}</p>`:'')+pages+(report.variants||[]).map(variant=>equipmentReportHtml(variant).replace(actions,'')).join('');
 }
 function equipmentRangeReportHtml(report){
   const actions='<div class="document-actions"><button class="btn primary" onclick="window.print()">Print / Save PDF</button></div>',cols=report.equipmentColumns||[],totals=report.equipmentTotals||{},company=getCompanySettings();
   const cells=row=>`<td class="num">${Number(row.pax||0)}</td>${cols.map(col=>`<td class="num">${Number(row.equipment?.[col.code]||0)}</td>`).join('')}<td class="num">${money(row.cash)}</td><td class="num">${money(row.transfer)}</td><td class="num">${money(row.unknown)}</td><td class="num">${money(row.total)}</td>`;
   const table=(detailed,rows)=>{const heading=detailed?'แยกตามวันและโปรแกรม':'สรุปตามวัน',headers=`<th>วันที่</th>${detailed?'<th>โปรแกรม</th>':''}<th>จำนวนคน</th>${cols.map(col=>`<th>${escapeHtml(col.name)}</th>`).join('')}<th>เงินสด</th><th>เงินโอน</th><th>ยังไม่ระบุ</th><th>รวมเงิน</th>`,body=rows.map(row=>`<tr${row.subtotal?' class="report-total-row"':''}><td>${escapeHtml(String(row.date||'').slice(8,10)+'/'+String(row.date||'').slice(5,7)+(String(report.range?.from||'').slice(0,4)!==String(report.range?.to||'').slice(0,4)?'/'+String(row.date||'').slice(2,4):''))}</td>${detailed?`<td>${row.subtotal?'รวมรายวัน':escapeHtml(row.program||'')}</td>`:''}${cells(row)}</tr>`).join(''),grand=`<tr class="report-total-row"><th>${detailed?'รวมทั้งหมด':'รวมทั้งหมด'}</th>${detailed?'<th></th>':''}${cells(totals)}</tr>`;return`<section class="report-paper report-daily-landscape equipment-range-page"><div class="report-header"><div><h1>${escapeHtml(report.title)} — ${heading}</h1><div>${escapeHtml(report.range?.from||'')} ถึง ${escapeHtml(report.range?.to||'')}</div></div><div>${escapeHtml(company.company_name||'Sabina Tour Booking')}</div></div><table class="data-table equipment-range-table" style="--equipment-columns:${cols.length}"><thead><tr>${headers}</tr></thead><tbody>${body||`<tr><td colspan="${cols.length+(detailed?7:6)}">ไม่มีรายการอุปกรณ์ในช่วงวันที่เลือก</td></tr>`}${grand}</tbody></table></section>`};
-  return actions+table(true,report.rows||[])+table(false,report.dailyRows||[]);
+  const warnings=(report.unclassified||[]).map(row=>`${escapeHtml(row.leader)} (${escapeHtml(row.bookingCode)})`).join(', ');
+  return actions+(warnings?`<p>ไม่ระบุโปรแกรมหัวหน้าทริป จึงแสดงเฉพาะชุดรวม: ${warnings}</p>`:'')+table(true,report.rows||[])+table(false,report.dailyRows||[])+(report.variants||[]).map(variant=>equipmentRangeReportHtml(variant).replace(actions,'')).join('');
+}
+function upcomingTentReportHtml(report){
+  const rows=(report.rows||[]).map(row=>`<tr><td class="num">${Number(row.no||0)}</td><td>${escapeHtml(referenceReportDate(row.date))}</td><td>${escapeHtml(row.leader||'')}</td><td class="num">${Number(row.large||0)}</td><td class="num">${Number(row.small||0)}</td><td class="num">${Number(row.nights||0)}</td></tr>`).join(''),totals=report.totals||{};
+  const warnings=(report.unclassified||[]).map(row=>`<li>${escapeHtml(row.leader)} (${escapeHtml(row.bookingCode)}): ${escapeHtml(row.name)} จำนวน ${Number(row.qty||0)}</li>`).join('');
+  return `<div class="document-actions"><button class="btn primary" onclick="window.print()">พิมพ์ / บันทึก PDF</button></div><section class="report-paper reference-report reference-report-portrait">${referenceReportHeader(report)}<table class="reference-table"><thead><tr><th>ลำดับ</th><th>วันลงเกาะ</th><th>ชื่อ-สกุล หัวหน้าทริป</th><th>เต็นท์ใหญ่</th><th>เต็นท์เล็ก</th><th>จำนวนคืน</th></tr></thead><tbody>${rows||'<tr><td colspan="6" class="reference-empty">ไม่มีรายการในช่วงวันที่เลือก</td></tr>'}<tr class="reference-total-row"><th colspan="3">รวมจำนวนเต็นท์</th><th class="num">${Number(totals.large||0)}</th><th class="num">${Number(totals.small||0)}</th><th></th></tr></tbody></table>${warnings?`<p>รายการเต็นท์ที่ยังแยกใหญ่/เล็กจากชื่อไม่ได้ (ไม่รวมในยอด):</p><ul>${warnings}</ul>`:''}</section>`;
 }
 function excelDate(value){if(!value)return"";const date=new Date(String(value).includes("T")?value:`${value}T00:00:00`);return Number.isNaN(date.getTime())?value:date.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"2-digit"})}
 function excelCell(value){let text=String(value??"");if(typeof value==="string"&&/^[\s\uFEFF]*[=+@-]/.test(text))text="'"+text;text=text.replace(/"/g,'""');return `"${text}"`}
@@ -421,6 +429,7 @@ async function generatePrintCenterReport(){
     document.getElementById("printCenterOutput").classList.remove("hidden");
     if(dailySummary){document.getElementById("printCenterOutput").innerHTML=dailySummaryReportHtml(r);reportCreated=true;return}
     if(type==="equipment_summary_range"){document.getElementById("printCenterOutput").innerHTML=equipmentRangeReportHtml(r);reportCreated=true;return}
+    if(type==="upcoming_tent"){document.getElementById("printCenterOutput").innerHTML=upcomingTentReportHtml(r);reportCreated=true;return}
     if(type==="front_charge"){document.getElementById("printCenterOutput").innerHTML=frontChargeReportHtml(r);reportCreated=true;return}
     if(["tour_expense_reference","tent_fee_reference","van_daily_reference","van_work_order_reference","songthaew_work_order_reference","agent_reference","customer_travel_daily_reference","package_cost_reference","boat_tent_reference"].includes(type)){document.getElementById("printCenterOutput").innerHTML=referencePrintReportHtml(r);appendReferenceReportTableTotals(r);reportCreated=true;return}
     if(type==="register_summary_range"){document.getElementById("printCenterOutput").innerHTML=rangeRegisterSummaryHtml(r);reportCreated=true;return}
@@ -476,6 +485,7 @@ function rangeRegisterSummaryHtml(report){const t=report.registerTotals||{},acti
 function configureReportOptions(){
   const select=document.getElementById("pcType");if(!select)return;
   if(!select.querySelector('option[value="equipment_summary_range"]')){const option=new Option("ใบรายงานอุปกรณ์ (ช่วงวันที่)","equipment_summary_range");option.dataset.anyPermission="printCounterReport,printDailyReport";select.querySelector('option[value="equipment_summary"]')?.after(option)}
+  if(!select.querySelector('option[value="upcoming_tent"]')){const option=new Option("ใบรายงานเต็นท์ล่วงหน้า (ช่วงวันที่)","upcoming_tent");option.dataset.anyPermission="printCounterReport,printDailyReport";select.append(option)}
   const management=select.querySelector('option[value="management"]');if(management)management.dataset.anyPermission="printManagementReport";
   if(!select.querySelector('option[value="front_charge"]')){const option=new Option("ใบหน้าชาร์จ (รายวัน)","front_charge");option.dataset.anyPermission="printCounterReport,printDailyReport";select.querySelector('option[value="register_summary"]')?.before(option)}
   if(!select.querySelector('option[value="register_summary_range"]')){const option=new Option("ใบสรุปยอดยืนยันการจอง (ช่วงวันที่)","register_summary_range");option.dataset.anyPermission="printCounterReport,printDailyReport";select.options[1]?.before(option)}
