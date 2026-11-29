@@ -8,25 +8,28 @@ async function loadVanDrivers(){
   if(!vanDriversLoading)vanDriversLoading=API.mdp('van_drivers').then(rows=>{vanDrivers=rows||[];vanDriversLoaded=true;return vanDrivers}).finally(()=>{vanDriversLoading=null});
   return vanDriversLoading;
 }
-const renderPassengersBeforeVanDrivers=renderPassengers;
-renderPassengers=function(){
-  renderPassengersBeforeVanDrivers();
+function renderVanDriverSelectors(){
   if(!vanDriversLoaded)return;
   document.querySelectorAll('#passengerList .passenger-card').forEach((card,index)=>{
     const person=passengers[index];if(!person)return;
-    const select=(key,label)=>`<label>${label}<select onchange="passengers[${index}].${key}=this.value"><option value="">ยังไม่ระบุคนขับ</option>${vanDrivers.filter(row=>row.active_flag!==false||row.driver_id===person[key]).map(row=>`<option value="${escapeHtml(row.driver_id)}" ${row.driver_id===person[key]?'selected':''}>${escapeHtml(row.driver_name)}</option>`).join('')}</select></label>`;
-    const box=document.createElement('div');box.className='service';box.innerHTML=`<b>คนขับรถตู้</b><div class="form-grid">${select('_vanOutboundDriverId','คนขับขาไป')}${select('_vanReturnDriverId','คนขับขากลับ')}</div>`;card.appendChild(box);
+    for(const [direction,key,label] of [['outbound','_vanOutboundDriverId','คนขับรถตู้ขาไป'],['return','_vanReturnDriverId','คนขับรถตู้ขากลับ']]){
+      const section=card.querySelector(`.passenger-travel-${direction} .travel-leg-footer`);if(!section)continue;
+      let box=section.querySelector('.van-driver-field');if(!box){box=document.createElement('div');box.className='van-driver-field';section.appendChild(box)}
+      box.innerHTML=`<label>${label}</label><select onchange="passengers[${index}].${key}=this.value"><option value="">ยังไม่ระบุคนขับ</option>${vanDrivers.filter(row=>row.active_flag!==false||row.driver_id===person[key]).map(row=>`<option value="${escapeHtml(row.driver_id)}" ${row.driver_id===person[key]?'selected':''}>${escapeHtml(row.driver_name)}</option>`).join('')}</select>`;
+    }
   });
-};
+}
+const applyGroupBookingUiBeforeVanDrivers=applyGroupBookingUiV2;
+applyGroupBookingUiV2=function(){applyGroupBookingUiBeforeVanDrivers();renderVanDriverSelectors()};
 const loadBookingBeforeVanDrivers=loadBookingToForm;
 loadBookingToForm=function(booking){
   const result=loadBookingBeforeVanDrivers(booking);if(result===false)return false;
   vanAssignmentRevision=Number(booking.vanAssignmentRevision||0);
   for(const row of booking.vanAssignments||[]){const person=passengers[Number(row.passengerNo)-1];if(person&&['outbound','return'].includes(row.direction))person[row.direction==='outbound'?'_vanOutboundDriverId':'_vanReturnDriverId']=row.driverId}
-  loadVanDrivers().then(()=>renderPassengers()).catch(error=>alert(`โหลดรายชื่อคนขับไม่สำเร็จ: ${error.message}`));return result;
+  loadVanDrivers().then(()=>renderVanDriverSelectors()).catch(error=>alert(`โหลดรายชื่อคนขับไม่สำเร็จ: ${error.message}`));return result;
 };
 const startNewBookingBeforeVanDrivers=startNewBooking;
-startNewBooking=function(){vanAssignmentRevision=0;startNewBookingBeforeVanDrivers();loadVanDrivers().then(()=>renderPassengers()).catch(error=>alert(`โหลดรายชื่อคนขับไม่สำเร็จ: ${error.message}`))};
+startNewBooking=function(){vanAssignmentRevision=0;startNewBookingBeforeVanDrivers();loadVanDrivers().then(()=>renderVanDriverSelectors()).catch(error=>alert(`โหลดรายชื่อคนขับไม่สำเร็จ: ${error.message}`))};
 const buildBookingBeforeVanDrivers=buildBooking;
 buildBooking=function(){const booking=buildBookingBeforeVanDrivers();booking.vanAssignmentRevision=vanAssignmentRevision;booking.vanAssignments=(booking.passengers||[]).flatMap((person,index)=>[['outbound',person._vanOutboundDriverId],['return',person._vanReturnDriverId]].filter(([,id])=>id).map(([direction,driverId])=>({passengerNo:index+1,direction,driverId})));return booking};
 

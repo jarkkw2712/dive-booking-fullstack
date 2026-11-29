@@ -3,6 +3,12 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const path=require('node:path');
+test('loading drivers preserves existing travel controls and places a driver in each leg',()=>{
+  const file=fs.readFileSync(path.join(__dirname,'../js/vanDriverBooking.js'),'utf8');
+  assert.match(file,/\.passenger-travel-\$\{direction\} \.travel-leg-footer/);
+  assert.match(file,/loadVanDrivers\(\)\.then\(\(\)=>renderVanDriverSelectors\(\)\)/);
+  assert.doesNotMatch(file,/loadVanDrivers\(\)\.then\(\(\)=>renderPassengers\(\)\)/);
+});
 test('saving after a passenger reduction uses the retained passenger objects, not obsolete positions',()=>{
   const file=fs.readFileSync(path.join(__dirname,'../js/vanDriverBooking.js'),'utf8'),part=file.slice(file.indexOf('const buildBookingBeforeVanDrivers='),file.indexOf('\nlet vanDispatchBookings'));
   const context={passengers:[{_vanOutboundDriverId:'A'},{_vanReturnDriverId:'C'}],result:null};
