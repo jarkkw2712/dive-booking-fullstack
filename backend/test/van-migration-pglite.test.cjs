@@ -36,5 +36,9 @@ test('draft migration creates isolated assignments with revision conflicts and a
     const invalid=[{passengerNo:3,direction:'outbound',driverId:did}];
     await assert.rejects(db.query('select set_booking_van_assignments($1,$2,$3,$4,$5)',['BK-TEST',2,JSON.stringify(invalid),'test','admin']),/Invalid van assignment/);
     const remains=await db.query('select passenger_no,direction from booking_van_assignments');assert.equal(remains.rows.length,1);assert.equal(remains.rows[0].passenger_no,2);
+    const codeSql=fs.readFileSync(path.join(__dirname,'../../supabase/migrations/20261130002201_van_driver_code.sql'),'utf8');await db.exec(codeSql);await db.exec(codeSql);
+    await db.query('update master_van_drivers set driver_code=$1 where driver_id=$2',['VAN-A',did]);
+    await assert.rejects(db.query('insert into master_van_drivers(driver_name,driver_code) values($1,$2)',['อื่น',' van-a ']),/unique/i);
+    const linked=await db.query('select d.driver_code from booking_van_assignments a join master_van_drivers d on d.driver_id=a.driver_id');assert.equal(linked.rows[0].driver_code,'VAN-A');
   }finally{await db.close()}
 });
