@@ -30,6 +30,8 @@ function removePassengerTravelStop(index,stopIndex){const stops=passengers[index
 
 function copyLeaderTravelValues(person,leader){
   for(const field of travelDetailFields)person[field]=leader[field]??(field==="passengerTravelDate"?val("travelDate"):field==="passengerReturnDate"?val("returnDate"):"");
+  // A blank leader assignment must not silently erase a guest's existing driver.
+  for(const field of ['_vanOutboundDriverId','_vanReturnDriverId'])if(leader[field])person[field]=leader[field];
   person.transportationAmount=Number(leader.transportationAmount||0);
   person.transportationQuantity=travelLegQuantity(leader.transportationQuantity);
   person.returnTransportationAmount=Number(leader.returnTransportationAmount||0);
@@ -54,7 +56,7 @@ if(typeof window!=="undefined"){
   };
 
   copyLeaderTravelDetails=function(index){const leader=passengers[0],person=passengers[index];if(!leader||!person||index===0)return;copyLeaderTravelValues(person,leader);renderPassengers();refreshSummary()};
-  applyLeaderTravelDetailsToAll=function(){const leader=passengers[0];if(!leader||passengers.length<2)return alert("ยังไม่มีลูกทัวร์ให้คัดลอก");for(let index=1;index<passengers.length;index++)copyLeaderTravelValues(passengers[index],leader);renderPassengers();refreshSummary();alert(`คัดลอกรายละเอียดการเดินทางและราคาให้ลูกทัวร์ ${passengers.length-1} คนแล้ว หากไม่คิดเงินคนใดให้แก้ราคาของคนนั้นเป็น 0`)};
+  applyLeaderTravelDetailsToAll=function(){const leader=passengers[0];if(!leader||passengers.length<2)return alert("ยังไม่มีลูกทัวร์ให้คัดลอก");for(let index=1;index<passengers.length;index++)copyLeaderTravelValues(passengers[index],leader);renderPassengers();refreshSummary();alert(`คัดลอกรายละเอียดการเดินทาง ราคา และคนขับที่ระบุให้ลูกทัวร์ ${passengers.length-1} คนแล้ว หากหัวหน้าไม่ระบุคนขับ ระบบคงคนขับเดิมของลูกทัวร์ไว้ หากไม่คิดเงินคนใดให้แก้ราคาของคนนั้นเป็น 0`)};
 
   const personTotalBeforeTravelStops=personTotal;
   personTotal=function(person){return personTotalBeforeTravelStops(person)+travelStopTotal(person)};

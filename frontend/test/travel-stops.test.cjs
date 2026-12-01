@@ -89,11 +89,13 @@ test("each route leg displays quantity times unit price while historical legs re
 test("apply travel to guests copies every entered van price and vehicle count",()=>{
   const context={travelDetailFields:["transportationMethod","transportationAmount","transportationQuantity","returnTransportationMethod","returnTransportationAmount","returnTransportationQuantity"],val:()=>"",bookingIsVanMethod:value=>value==="รถตู้"};
   vm.runInNewContext(source,context);
-  const leader={transportationMethod:"รถตู้",transportationAmount:400,transportationQuantity:2,returnTransportationMethod:"รถตู้",returnTransportationAmount:500,returnTransportationQuantity:2,outboundTo:"ซาบีน่า",extraTransportStops:[{method:"รถตู้",amount:250,quantity:2,from:"ท่าเรือ",to:"โรงแรม"}]};
+  const leader={transportationMethod:"รถตู้",transportationAmount:400,transportationQuantity:2,returnTransportationMethod:"รถตู้",returnTransportationAmount:500,returnTransportationQuantity:2,_vanOutboundDriverId:"driver-a",_vanReturnDriverId:"driver-b",outboundTo:"ซาบีน่า",extraTransportStops:[{method:"รถตู้",amount:250,quantity:2,from:"ท่าเรือ",to:"โรงแรม"}]};
   const guest={};context.copyLeaderTravelValues(guest,leader);
   assert.equal(guest.transportationMethod,"รถตู้");assert.equal(guest.outboundTo,"ซาบีน่า");
   assert.equal(guest.transportationAmount,400);assert.equal(guest.transportationQuantity,2);
   assert.equal(guest.returnTransportationAmount,500);assert.equal(guest.returnTransportationQuantity,2);assert.equal(guest.extraTransportStops[0].amount,250);assert.equal(guest.extraTransportStops[0].quantity,2);
+  assert.equal(guest._vanOutboundDriverId,"driver-a");assert.equal(guest._vanReturnDriverId,"driver-b");
+  const unassignedLeader={...leader,_vanOutboundDriverId:'',_vanReturnDriverId:''},assignedGuest={_vanOutboundDriverId:'existing-a',_vanReturnDriverId:'existing-b'};context.copyLeaderTravelValues(assignedGuest,unassignedLeader);assert.equal(assignedGuest._vanOutboundDriverId,'existing-a');assert.equal(assignedGuest._vanReturnDriverId,'existing-b');
   assert.equal(leader.transportationAmount,400);assert.equal(leader.extraTransportStops[0].amount,250);
 });
 
