@@ -4,13 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Sabina Tour Booking</title>
-<link rel="stylesheet" href="css/style.css?v=20261129-01">
+<link rel="stylesheet" href="css/style.css?v=20261207-01">
 </head>
 <body>
 <div id="globalSavingIndicator" class="saving-indicator hidden" role="status" aria-live="polite">
   <span class="saving-spinner"></span>
   <span>กำลังบันทึกข้อมูล...</span>
 </div>
+<div id="bookingSaveStatus" class="booking-save-status hidden" role="status" aria-live="polite"></div>
 <div id="loginScreen" class="login-screen">
   <div class="login-card">
     <h1>Sabina Tour Booking</h1>
@@ -45,7 +46,7 @@
       <button class="mobile-menu-toggle" onclick="toggleMobileMenu()">☰</button>
     </div>
     <div id="userBox" class="user-box"></div>
-    <div id="appVersion" class="app-version">Version 2026.12.01-01</div>
+    <div id="appVersion" class="app-version">Version 2026.12.07-01</div>
 
     <button onclick="showPage('dashboardPage')">Dashboard</button>
     <button data-permission="createBooking" onclick="openNewBooking()">+ เพิ่ม Booking</button>
@@ -91,6 +92,8 @@
     </section>
 
     <section id="bookingPage" class="page">
+      <div id="bookingDraftStatus" class="booking-draft-status" role="status" aria-live="polite"></div>
+      <div id="bookingDraftList" class="booking-draft-list hidden"></div>
       <h1>เพิ่ม / แก้ไข Booking</h1>
       <div class="booking-grid">
         <div>
@@ -491,7 +494,7 @@
 <script src="js/smartPaste.js?v=20261019-01"></script>
 <script src="js/csvImport.js?v=20261019-01"></script>
 <script src="js/bookingListFilters.js?v=20261019-01"></script>
-<script src="js/app.js?v=20261130-01"></script>
+<script src="js/app.js?v=20261207-01"></script>
 <script src="js/bookingOriginal.js?v=20261021-03"></script>
 <script src="js/islandAddonMaster.js?v=20261030-03"></script>
 <script src="js/financial.js?v=20261108-01"></script>
@@ -500,5 +503,6 @@
 <script src="js/otherServices.js?v=20261112-01"></script>
 <script src="js/deploymentGuard.js?v=20261129-02"></script>
 <script src="js/vanDriverBooking.js?v=20261129-03"></script>
+<script src="js/bookingDrafts.js?v=20261207-01"></script>
 </body>
 </html>

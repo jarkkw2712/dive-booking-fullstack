@@ -12,7 +12,7 @@ function hasAnyPermission(list){return currentUser?.role==="admin"||String(list|
 function showPage(id){const page=document.getElementById(id);if(!page||page.dataset.permission&&!hasPermission(page.dataset.permission)||page?.dataset.anyPermission&&!hasAnyPermission(page.dataset.anyPermission))return alert("คุณไม่มีสิทธิ์เข้าถึงหน้านี้");document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));page.classList.add("active");document.querySelector(".sidebar")?.classList.remove("mobile-open");if(id==="dashboardPage")loadDashboard();if(id==="bookingListPage")loadBookingList();if(id==="companyPage")loadCompanyProfileToForm();if(id==="masterDataPage")loadMasterDataPro("programs");if(id==="userPage")loadUsers();if(id==="permissionPage")loadPermissionMatrix();if(id==="printCenterPage"){configureReportOptions();const dateInput=document.getElementById("pcDate");if(dateInput&&!dateInput.value){dateInput.value=dashboardLocalToday();applyReportPeriod()}}if(id==="expensePage"){const input=document.getElementById("expenseDate");if(input&&!input.value)input.value=dashboardLocalToday();loadDailyExpenses()}if(id==="islandBoatPage"){const input=document.getElementById("islandBoatDate");if(input&&!input.value)input.value=dashboardLocalToday();loadIslandBoatOperations()}if(id==="financialPage"&&typeof loadFinancialPage==="function")loadFinancialPage();if(id==="auditPage")loadAuditLogs();}
 function toggleMobileMenu(){document.querySelector(".sidebar")?.classList.toggle("mobile-open")}
 async function login(){try{const u=document.getElementById("loginUsername").value.trim(),p=document.getElementById("loginPassword").value;const r=await API.login(u,p);sessionStorage.setItem("token",r.token);localStorage.setItem("user",JSON.stringify(r.user));localStorage.setItem(ACTIVITY_KEY,String(Date.now()));currentUser=r.user;applyAuth();if(r.user.mustChangePassword){showChangePassword(true,p);return}await initData();}catch(e){document.getElementById("loginError").innerText=e.message}}
-function clearSessionPreservingCompany(){const company=localStorage.getItem("company_profile"),logo=localStorage.getItem("company_logo_cache");sessionStorage.removeItem("token");localStorage.clear();if(company)localStorage.setItem("company_profile",company);if(logo)localStorage.setItem("company_logo_cache",logo)}
+function clearSessionPreservingCompany(){const company=localStorage.getItem("company_profile"),logo=localStorage.getItem("company_logo_cache"),drafts=[];for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key?.startsWith("sabinaBookingDraft:v1:"))drafts.push([key,localStorage.getItem(key)])}sessionStorage.removeItem("token");localStorage.clear();if(company)localStorage.setItem("company_profile",company);if(logo)localStorage.setItem("company_logo_cache",logo);for(const [key,value] of drafts)localStorage.setItem(key,value)}
 function logout(reason=""){void API.logout().catch(()=>{});clearSessionPreservingCompany();if(reason)alert(reason);location.reload()}
 function closeAuthModals(){document.getElementById("changePasswordModal")?.classList.add("hidden");if(!currentUser)document.getElementById("loginScreen").style.display="flex"}
 function showChangePassword(required=false,current=""){document.getElementById("changePasswordModal").classList.remove("hidden");document.getElementById("changePasswordCancel").classList.toggle("hidden",required);document.getElementById("changePasswordHint").innerText=required?"กรุณาตั้งรหัสผ่านเฉพาะของคุณก่อนใช้งานระบบ":"เปลี่ยนรหัสผ่านของบัญชีปัจจุบัน";document.getElementById("currentPassword").value=current}
@@ -204,7 +204,7 @@ async function saveBooking(){
   document.getElementById("saveNewBtn").classList.add("hidden");
   document.getElementById("saveEditBtn").classList.remove("hidden");
   toggleEditBookingPrintActions(true);
-  alert(recovered?"พบ Booking ที่บันทึกแล้ว โปรดตรวจรายละเอียดก่อนแก้ไขหรือพิมพ์":"บันทึกแล้ว ระบบเปลี่ยนเป็นโหมดแก้ไขเพื่อป้องกันการสร้างซ้ำ");
+  if(recovered)alert("พบ Booking ที่บันทึกแล้ว โปรดตรวจรายละเอียดก่อนแก้ไขหรือพิมพ์");
   try{await loadBookingList()}catch(error){console.warn("Booking saved but list refresh failed",error)}
   return true;
 }
@@ -225,7 +225,6 @@ async function updateBooking(){
       bookings=await API.bookings();
       selectedBooking=bookings.find(row=>row.bookingCode===editingCode)||booking;
     }catch(readError){console.warn("Booking updated but list refresh failed",readError)}
-    alert("บันทึกการแก้ไข "+editingCode+" สำเร็จแล้ว");
     return true;
   }catch(error){
     console.error("Update booking failed",error);
